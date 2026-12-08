@@ -11,7 +11,7 @@ I used two photos of the same person:
 
 The frontal and profile images were processed separately. I did not combine the two images into one reconstruction.
 
-My main goal was to see how much the quality of the 3D model changes when DECA receives a frontal image compared with a side-profile image.
+My main goal was to see how DECA performs with a frontal image and then test how it behaves when the input is an approximately 90-degree profile image.
 
 ---
 
@@ -28,7 +28,7 @@ I chose DECA because it can reconstruct a 3D face from one image and it also giv
 
 The original DECA repository is:
 
-[https://github.com/yfeng95/DECA](https://github.com/yfeng95/DECA)
+https://github.com/yfeng95/DECA
 
 DECA also uses the FLAME face model.
 
@@ -51,7 +51,9 @@ frontal.jpg
 profile.jpg
 ```
 
-I did not manually edit the face or change the facial shape before running DECA.
+For the first reconstruction attempts, I did not manually edit the face or change the facial shape before running DECA.
+
+Later, after the automatic face detector failed on the profile image, I also tried manually cropping the profile photograph so that the complete side of the face was clearly visible.
 
 ---
 
@@ -129,7 +131,7 @@ PyTorch3D also had to be compiled from source.
 
 I also tried Kaggle with a Tesla T4 GPU, but Kaggle's CUDA compiler was CUDA 13 while my PyTorch environment used CUDA 12.1. Because of this mismatch, PyTorch3D did not compile properly there.
 
-In the end I completed the reconstruction in Google Colab.
+In the end I completed the experiment in Google Colab.
 
 ---
 
@@ -144,6 +146,8 @@ myinputs/
 └── profile/
     └── profile.jpg
 ```
+
+For the additional profile test, I also created a separate folder containing a manually cropped version of the profile photograph.
 
 ---
 
@@ -167,85 +171,112 @@ The detailed mesh is saved as:
 frontal_detail.obj
 ```
 
-The frontal reconstruction looked much more stable when I rotated the model and viewed it from different angles.
+The frontal reconstruction looked stable when I rotated the model and viewed it from different angles.
 
-The face was also more symmetric compared with the profile reconstruction.
+The resulting mesh could be viewed from the front and from a rotated three-quarter/side view.
 
 ---
 
-## Profile reconstruction
+## Profile reconstruction attempt
 
-I then ran the same process separately on the profile image.
+I then tried the same process separately using the approximately 90-degree profile image.
 
-This also worked successfully.
-
-The main outputs included:
+DECA produced output files such as:
 
 ```text
 profile_detail.obj
 profile_depth.jpg
-profile_normals.png
 profile_shape_detail_images.jpg
 profile_vis.jpg
 ```
 
-The profile reconstruction worked, but I noticed that it was less accurate when I rotated the reconstructed model toward the front.
+At first I thought this meant that the profile reconstruction had worked, but after checking the generated input crop more carefully, I found a problem.
 
-I think this happened mainly because the profile image only provides information from one side of the face.
+DECA's automatic face detector had not selected the complete profile face. Instead, it had mainly detected and cropped the ear and nearby side of the head.
 
-So DECA has to estimate most of the geometry on the hidden side.
+Because the reconstruction was based on the wrong detected region, I do not consider this profile mesh to be a valid reconstruction.
+
+---
+
+## Profile troubleshooting
+
+I checked whether the problem was caused by the orientation of the photograph.
+
+I compared the raw image with an EXIF-corrected version, but both were already upright, so image rotation was not the reason for the failure.
+
+I then manually cropped the original profile image so that the following parts were clearly visible:
+
+- forehead
+- eye
+- nose
+- lips
+- chin
+- cheek
+- ear
+- part of the neck
+
+The manually cropped image clearly showed the complete side of the face.
+
+I ran DECA again using this crop in a new input folder so that I would not overwrite the previous results.
+
+However, DECA's internal face detection again selected mainly the ear region instead of the complete profile face.
+
+Because the same problem happened after the manual crop, I treated the profile reconstruction as an unsuccessful attempt caused by failure at the face-detection/preprocessing stage.
+
 ---
 
 ## Mesh visualization
 
-I also wrote a small visualization script called:
+I wrote a small visualization script called:
 
 ```text
 Scripts/visualize_mesh.py
 ```
 
-I used this script to load the `.obj` files and rotate them so I could inspect the reconstructed face from different angles.
+I used this script to load the `.obj` files and rotate them so I could inspect the generated meshes from different angles.
 
-For both reconstructions I generated:
+For the successful frontal reconstruction I generated:
 
 - front view
 - three-quarter / rotated view
+
+I also visualized the profile-generated mesh while investigating the problem. These views helped me notice that the profile result was not reliable.
 
 The screenshots are saved in the `Screenshots` folder.
 
 ---
 
-## Frontal vs profile result
+## What I observed
 
-The biggest difference I noticed was that the frontal reconstruction was more stable.
+The frontal image worked much better with DECA.
 
-With the frontal photograph, DECA can see both sides of the face, including:
+The automatic detector correctly found the face and the reconstruction produced a usable 3D mesh.
 
-- both eyes
-- both cheeks
-- nose position
-- mouth
-- overall face width
+The profile photograph was very different.
 
-With the profile photograph, DECA can see the side shape very well, especially the nose, lips, forehead and chin, but it cannot directly see the other half of the face.
+Even though the original image clearly showed the complete side of the face, the detector focused mainly on the ear.
 
-Because of this, when I rotated the profile reconstruction, some parts looked more distorted.
+This means the problem happened before the actual 3D reconstruction stage.
 
-This was especially visible around the hidden eye, cheek and opposite side of the nose.
+The resulting profile mesh therefore cannot be treated as an accurate reconstruction of the original profile photograph.
 
-So from my experiment, the frontal image gave the better overall 3D reconstruction.
+This experiment showed me that successful creation of an OBJ file does not automatically mean that the reconstruction itself is valid. The preprocessing and detected input also have to be checked.
 
 ---
 
 ## An important limitation
 
-One thing I learned from this experiment is that a complete-looking 3D model does not mean every part of it was actually measured from the image.
+One limitation I found in this experiment was the difficulty of handling an extreme profile view.
 
-For example, from a profile image, DECA has no direct information about the opposite side of the face.
+DECA worked well with the frontal image, but the approximately 90-degree profile caused problems in the automatic detection stage.
 
-It predicts that missing geometry using the FLAME model and what the network learned during training.
+Another limitation is that DECA still has to predict geometry that cannot be seen in a single photograph.
 
-Because of this, I would describe the result as a plausible reconstruction rather than an exact measurement of the person's real face.
+For example, even with a successful frontal reconstruction, the back and sides of the head are not fully visible in the original image.
+
+The model estimates these areas using the FLAME model and information learned during training.
+
+Because of this, I would describe the result as a plausible reconstruction rather than an exact physical measurement of the person's real face.
 
 I also do not claim any millimetre-level accuracy because I did not have a real 3D scan of the face for comparison.
 
@@ -253,17 +284,17 @@ I also do not claim any millimetre-level accuracy because I did not have a real 
 
 ## Possible validation
 
-One simple way I could check the result is to use the second photograph as a reference.
+One simple independent check for the successful frontal reconstruction would be to use the original profile photograph as a second viewpoint.
 
 For example:
 
 1. reconstruct the face only from the frontal image;
-2. rotate the 3D model to the side;
-3. compare its silhouette with the real profile photograph.
+2. rotate the frontal 3D model toward a side view;
+3. compare its silhouette with the original profile photograph.
 
-The same idea can be used in reverse for the profile reconstruction.
+The profile photograph was not used to create the frontal model, so it can act as an independent visual reference.
 
-A better validation method would be to compare the DECA model with a real 3D face scan, but I did not have one available for this assignment.
+A better validation method would be to compare the DECA mesh with a real 3D face scan, but I did not have one available for this assignment.
 
 ---
 
@@ -304,21 +335,25 @@ My final project folder is organised like this:
     └── visualize_mesh.py
 ```
 
+The files in `Results/Profile/` are retained as evidence of the profile reconstruction attempt. After checking DECA's preprocessing output, I found that these results were generated from an incorrect crop mainly containing the ear, so I do not treat them as a successful profile reconstruction.
+
 I did not include the original personal photographs in the public repository.
 
 ---
 
 ## Conclusion
 
-Both the frontal and profile images were successfully reconstructed using DECA.
+The frontal photograph was successfully reconstructed using DECA and produced a complete 3D mesh, depth image and rendered outputs.
 
-The frontal image gave the better overall result because more facial information was visible in the original image.
+The approximately 90-degree profile image was also tested, but the automatic face detector repeatedly selected mainly the ear instead of the complete side of the face.
 
-The profile image still produced a complete 3D model, but the parts of the face that were not visible in the original photo were mainly predictions made by the model.
+I checked the image orientation and also manually cropped the photograph so that the full profile face was visible. However, DECA's internal preprocessing still selected the wrong region.
 
-The most difficult part of the assignment was not the actual reconstruction, but getting the older DECA dependencies to work with the current Colab environment.
+Because of this, I treated the profile result as an unsuccessful reconstruction attempt rather than presenting the generated mesh as a valid result.
 
-After fixing the dependency and compatibility problems, both reconstructions were completed successfully.
+The experiment showed that DECA worked well for the frontal photograph in my setup, but an extreme profile view caused a problem at the face-detection stage.
+
+The most difficult parts of the assignment were getting the older DECA dependencies working in the current Colab environment and investigating why the profile result looked incorrect.
 
 ---
 
@@ -326,18 +361,18 @@ After fixing the dependency and compatibility problems, both reconstructions wer
 
 DECA:
 
-Y. Feng, H. Feng, M. J. Black and T. Bolkart,
+Y. Feng, H. Feng, M. J. Black and T. Bolkart,  
 "Learning an Animatable Detailed 3D Face Model from In-The-Wild Images", 2021.
 
-[https://github.com/yfeng95/DECA](https://github.com/yfeng95/DECA)
+https://github.com/yfeng95/DECA
 
 FLAME:
 
-[https://flame.is.tue.mpg.de/](https://flame.is.tue.mpg.de/)
+https://flame.is.tue.mpg.de/
 
 PyTorch3D:
 
-[https://github.com/facebookresearch/pytorch3d](https://github.com/facebookresearch/pytorch3d)
+https://github.com/facebookresearch/pytorch3d
 
 ---
 
@@ -345,4 +380,6 @@ PyTorch3D:
 
 I used AI assistance mainly while troubleshooting package installation problems, understanding error messages, fixing compatibility issues in the DECA code, and preparing the mesh visualization script.
 
-I ran the experiments myself, checked the reconstruction outputs, and compared the frontal and profile results.
+I also used AI assistance while investigating the incorrect profile reconstruction and checking different preprocessing attempts.
+
+I ran the experiments myself, checked the reconstruction outputs, inspected the detected input crops, and decided which results were valid based on the actual outputs.
